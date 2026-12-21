@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -22,14 +24,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -37,35 +38,70 @@ import androidx.compose.ui.unit.sp
 import com.quizpulse.app.ResultState
 import com.quizpulse.app.ui.theme.QP
 
+private fun formatDuration(seconds: Long): String =
+    if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
+
 @Composable
 fun ResultsScreen(result: ResultState, onReplay: () -> Unit, onShare: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(top = 10.dp, bottom = 20.dp),
+            .padding(top = 6.dp, bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .shadow(10.dp, QP.RadiusCard, ambientColor = QP.Ink.copy(alpha = 0.05f), spotColor = QP.Ink.copy(alpha = 0.08f))
+                .paperCard(QP.RadiusCard)
+                .padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ScoreGauge(result)
+            Spacer(Modifier.height(22.dp))
+            Text(
+                result.title,
+                color = QP.Ink,
+                fontFamily = FontFamily.Serif,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Normal,
+                letterSpacing = (-0.5).sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                result.description,
+                color = QP.InkSecondary,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                textAlign = TextAlign.Center,
+            )
+            if (result.bestLine.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    result.bestLine,
+                    color = QP.Brass,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(QP.Border))
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                StatCell("${result.accuracy}%", "ACCURACY", Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(34.dp).background(QP.Border))
+                StatCell("${result.maxStreak}", "BEST STREAK", Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(34.dp).background(QP.Border))
+                StatCell(formatDuration(result.seconds), "TIME", Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        PrimaryButton("New Round", onReplay, trailing = { ReplayIcon() })
         Spacer(Modifier.height(10.dp))
-        ScoreGauge(result)
-        Spacer(Modifier.height(20.dp))
-        Text(result.title, color = QP.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        Text(result.description, color = QP.TextMuted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp))
-        if (result.bestLine.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Text(result.bestLine, color = QP.Text, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.alpha(0.75f))
-        }
-        Spacer(Modifier.height(24.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatBox("${result.accuracy}%", "Accuracy", Modifier.weight(1f))
-            StatBox("${result.maxStreak}", "Streak 🔥", Modifier.weight(1f))
-            StatBox("${result.seconds}s", "Time", Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(28.dp))
-        PrimaryButton("Play Another Round", onReplay, trailing = { ReplayIcon() })
-        Spacer(Modifier.height(12.dp))
-        SecondaryButton("Share Score", onShare, leading = { ShareIcon(color = QP.Text) })
+        SecondaryButton("Share Result", onShare, leading = { ShareIcon(color = QP.Ink) })
     }
 }
 
@@ -74,18 +110,23 @@ private fun ScoreGauge(result: ResultState) {
     val sweep = remember { Animatable(0f) }
     LaunchedEffect(result) {
         sweep.snapTo(0f)
-        sweep.animateTo(result.accuracy / 100f, tween(1000, delayMillis = 100, easing = FastOutSlowInEasing))
+        sweep.animateTo(result.accuracy / 100f, tween(950, delayMillis = 80, easing = FastOutSlowInEasing))
     }
-    Box(Modifier.size(160.dp), contentAlignment = Alignment.Center) {
+    val ringColor = when {
+        result.accuracy >= 80 -> QP.Accent
+        result.accuracy >= 50 -> QP.Brass
+        else -> QP.Wrong
+    }
+    Box(Modifier.size(164.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val stroke = 10.dp.toPx()
-            val inset = 10.dp.toPx() // circle r=70 in a 160 box
+            val stroke = 7.dp.toPx()
+            val inset = 10.dp.toPx()
             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             val tl = Offset(inset, inset)
-            drawArc(Color(0x0FFFFFFF), 0f, 360f, false, tl, arcSize, style = Stroke(stroke))
+            drawArc(QP.BgSubtle, 0f, 360f, false, tl, arcSize, style = Stroke(stroke))
             rotate(-90f) {
                 drawArc(
-                    brush = Brush.linearGradient(listOf(QP.Success, QP.Accent), Offset.Zero, Offset(size.width, size.height)),
+                    color = ringColor,
                     startAngle = 0f,
                     sweepAngle = 360f * sweep.value,
                     useCenter = false,
@@ -96,20 +137,33 @@ private fun ScoreGauge(result: ResultState) {
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("${result.score}/${result.total}", color = QP.Text, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
-            Text("SCORE", color = QP.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(
+                "${result.accuracy}%",
+                color = QP.Ink,
+                fontFamily = FontFamily.Serif,
+                fontSize = 38.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = (-1).sp,
+            )
+            Text(
+                "${result.score} OF ${result.total}",
+                color = QP.InkTertiary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.9.sp,
+            )
         }
     }
 }
 
 @Composable
-private fun StatBox(value: String, title: String, modifier: Modifier = Modifier) {
+private fun StatCell(value: String, title: String, modifier: Modifier = Modifier) {
     Column(
-        modifier.glassCard(QP.RadiusMd).padding(vertical = 14.dp, horizontal = 8.dp),
+        modifier.padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(value, color = QP.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        Text(value, color = QP.Ink, fontFamily = FontFamily.Serif, fontSize = 22.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(2.dp))
-        Text(title, color = QP.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = QP.InkTertiary, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
     }
 }

@@ -11,28 +11,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
 import kotlin.random.Random
 
-/** Position/velocity are offsets from the burst origin, in dp. */
-private class Particle(val r: Float, val color: Color, var vx: Float, var vy: Float) {
+private class Particle(
+    val w: Float,
+    val h: Float,
+    val color: Color,
+    var vx: Float,
+    var vy: Float,
+    var rot: Float,
+    val vRot: Float,
+) {
     var dx = 0f
     var dy = 0f
 }
 
-private val COLORS = listOf(Color(0xFF6366F1), Color(0xFF10B981), Color(0xFF06B6D4), Color(0xFFF59E0B), Color(0xFFEC4899))
-private const val FRAMES = 110
+private val COLORS = listOf(
+    Color(0xFF1E4D3B),
+    Color(0xFF3F7C61),
+    Color(0xFFA66F24),
+    Color(0xFFC9974C),
+    Color(0xFFB4533C),
+    Color(0xFFD7CBB8),
+)
+private const val FRAMES = 120
 
-/** 80-particle burst from 40% screen height, same physics as the web canvas version. */
 @Composable
 fun ConfettiBurst(trigger: Any, modifier: Modifier = Modifier) {
     val particles = remember(trigger) {
-        List(80) {
+        List(70) {
             Particle(
-                r = Random.nextFloat() * 5f + 3f,
+                w = Random.nextFloat() * 6f + 4f,
+                h = Random.nextFloat() * 3.5f + 2.5f,
                 color = COLORS.random(),
-                vx = (Random.nextFloat() - 0.5f) * 12f,
-                vy = (Random.nextFloat() - 0.5f) * 12f - 3f,
+                vx = (Random.nextFloat() - 0.5f) * 11f,
+                vy = -Random.nextFloat() * 8f - 3.5f,
+                rot = Random.nextFloat() * 360f,
+                vRot = (Random.nextFloat() - 0.5f) * 12f,
             )
         }
     }
@@ -44,15 +62,15 @@ fun ConfettiBurst(trigger: Any, modifier: Modifier = Modifier) {
         while (frame < FRAMES) {
             withFrameNanos { now ->
                 if (last == 0L) last = now
-                // Advance in 60fps steps so high-refresh displays don't speed it up.
                 step += (now - last) / 16_666_667f
                 last = now
                 var advanced = 0
                 while (step >= 1f && frame + advanced < FRAMES) {
                     particles.forEach { p ->
                         p.dx += p.vx; p.dy += p.vy
-                        p.vy += 0.35f
-                        p.vx *= 0.96f; p.vy *= 0.96f
+                        p.vy += 0.28f
+                        p.vx *= 0.985f
+                        p.rot += p.vRot
                     }
                     advanced++
                     step -= 1f
@@ -64,9 +82,20 @@ fun ConfettiBurst(trigger: Any, modifier: Modifier = Modifier) {
 
     Canvas(modifier.fillMaxSize()) {
         if (frame >= FRAMES) return@Canvas
-        val origin = Offset(size.width / 2, size.height * 0.4f)
+        val alpha = if (frame > 75) (1f - (frame - 75) / 45f).coerceIn(0f, 1f) else 1f
+        val origin = Offset(size.width / 2, size.height * 0.34f)
         particles.forEach { p ->
-            drawCircle(p.color, p.r * density * 0.75f, Offset(origin.x + p.dx * density, origin.y + p.dy * density))
+            val cx = origin.x + p.dx * density
+            val cy = origin.y + p.dy * density
+            val w = p.w * density
+            val h = p.h * density
+            rotate(p.rot, pivot = Offset(cx, cy)) {
+                drawRect(
+                    color = p.color.copy(alpha = alpha),
+                    topLeft = Offset(cx - w / 2f, cy - h / 2f),
+                    size = Size(w, h),
+                )
+            }
         }
     }
 }

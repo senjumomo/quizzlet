@@ -15,13 +15,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,24 +43,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quizpulse.app.QuizState
 import com.quizpulse.app.ui.theme.QP
 
-private data class DiffStyle(val bg: Color, val border: Color, val fg: Color)
-
-private fun diffStyle(d: String) = when (d) {
-    "easy" -> DiffStyle(Color(0x2610B981), Color(0x4D10B981), Color(0xFF6EE7B7))
-    "hard" -> DiffStyle(Color(0x26F43F5E), Color(0x4DF43F5E), Color(0xFFFDA4AF))
-    else -> DiffStyle(Color(0x26F59E0B), Color(0x4DF59E0B), Color(0xFFFCD34D))
+private fun diffDotColor(d: String) = when (d.lowercase()) {
+    "easy" -> QP.DiffEasy
+    "hard" -> QP.DiffHard
+    else -> QP.DiffMed
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -71,58 +75,93 @@ fun QuizScreen(quiz: QuizState, onChoose: (String) -> Unit, onNext: () -> Unit) 
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = if (quiz.answered) 100.dp else 16.dp)
+                .padding(bottom = if (quiz.answered) 96.dp else 16.dp)
         ) {
-            // HUD
+            // Top progress row
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                FlowRow(
-                    Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    TagPill(q.category, Color(0x266366F1), Color(0x4D6366F1), Color(0xFFA5B4FC))
-                    if (q.subcategory.isNotEmpty() && !q.subcategory.equals("general", true)) {
-                        TagPill(q.subcategory, Color(0x2606B6D4), Color(0x4D06B6D4), Color(0xFF67E8F9))
-                    }
-                    val ds = diffStyle(q.difficulty)
-                    TagPill(q.difficulty.replaceFirstChar { it.uppercase() }, ds.bg, ds.border, ds.fg)
-                }
-                Spacer(Modifier.size(8.dp))
-                StreakMeter(quiz.streak, quiz.streakPops)
+                Text(
+                    text = buildAnnotatedString {
+                        append("Question ")
+                        withStyle(SpanStyle(color = QP.Ink, fontWeight = FontWeight.Bold)) {
+                            append("${quiz.index + 1}")
+                        }
+                        append(" of ${quiz.questions.size}")
+                    },
+                    color = QP.InkSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                StreakIndicator(quiz.streak, quiz.streakPops)
             }
 
-            // Progress
+            // Hairline progress bar
             val progress by animateFloatAsState(
-                quiz.index.toFloat() / quiz.questions.size,
-                tween(350, easing = FastOutSlowInEasing), label = "progress",
+                if (quiz.answered) (quiz.index + 1f) / quiz.questions.size else quiz.index.toFloat() / quiz.questions.size,
+                tween(380, easing = FastOutSlowInEasing),
+                label = "progress",
             )
-            Box(
-                Modifier.fillMaxWidth().height(6.dp).clip(QP.RadiusSm).background(Color(0x0FFFFFFF))
-            ) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).clip(QP.RadiusSm).background(QP.PrimaryGradient))
+            Box(Modifier.fillMaxWidth().height(3.dp).clip(QP.Pill).background(QP.Border)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).clip(QP.Pill).background(QP.Accent))
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
 
             AnimatedContent(
                 targetState = quiz.index,
                 transitionSpec = {
-                    (fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 30 }) togetherWith fadeOut(tween(120))
+                    (fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 32 }) togetherWith fadeOut(tween(120))
                 },
                 label = "question",
             ) { idx ->
-                // Use the state for this index only while it's current; AnimatedContent may render the old one briefly.
                 val shown = if (idx == quiz.index) quiz else null
+                val curQ = quiz.questions[idx]
                 Column {
-                    QuestionCard(
-                        label = "Question ${idx + 1} of ${quiz.questions.size}",
-                        text = quiz.questions[idx].question,
-                    )
-                    Spacer(Modifier.height(20.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .shadow(10.dp, QP.RadiusCard, ambientColor = QP.Ink.copy(alpha = 0.05f), spotColor = QP.Ink.copy(alpha = 0.08f))
+                            .paperCard(QP.RadiusCard)
+                            .padding(horizontal = 22.dp, vertical = 24.dp)
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(curQ.category.uppercase(), color = QP.InkTertiary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+                            if (curQ.subcategory.isNotEmpty() && !curQ.subcategory.equals("general", true)) {
+                                Text("·", color = QP.BorderStrong, fontSize = 12.sp)
+                                Text(curQ.subcategory.uppercase(), color = QP.InkTertiary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+                            }
+                            Text("·", color = QP.BorderStrong, fontSize = 12.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(diffDotColor(curQ.difficulty)))
+                                Spacer(Modifier.size(5.dp))
+                                Text(
+                                    curQ.difficulty.uppercase(),
+                                    color = QP.InkSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.8.sp,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            curQ.question,
+                            color = QP.Ink,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Normal,
+                            lineHeight = 30.sp,
+                            letterSpacing = (-0.2).sp,
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
                     if (shown != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             shown.choices.forEachIndexed { i, choice ->
                                 val state = when {
                                     !shown.answered -> OptState.Idle
@@ -146,15 +185,15 @@ fun QuizScreen(quiz: QuizState, onChoose: (String) -> Unit, onNext: () -> Unit) 
         AnimatedVisibility(
             visible = quiz.answered,
             modifier = Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(250)) + slideInVertically(tween(250)) { it / 4 },
+            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 4 },
             exit = fadeOut(tween(100)) + slideOutVertically { it / 4 },
         ) {
             Box(
                 Modifier
                     .fillMaxWidth()
                     .bleedHorizontal(20.dp)
-                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.25f to QP.Bg, 1f to QP.Bg))
-                    .padding(start = 20.dp, end = 20.dp).padding(top = 16.dp, bottom = 8.dp)
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to QP.Bg, 1f to QP.Bg))
+                    .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp)
             ) {
                 PrimaryButton(if (quiz.isLast) "View Results" else "Next Question", onNext)
             }
@@ -163,11 +202,12 @@ fun QuizScreen(quiz: QuizState, onChoose: (String) -> Unit, onNext: () -> Unit) 
 }
 
 @Composable
-private fun StreakMeter(streak: Int, pops: Int) {
+private fun StreakIndicator(streak: Int, pops: Int) {
+    val active = streak > 0
     val scale = remember { Animatable(1f) }
     LaunchedEffect(pops) {
         if (pops > 0) {
-            scale.animateTo(1.2f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh))
+            scale.animateTo(1.12f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh))
             scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
         }
     }
@@ -175,29 +215,14 @@ private fun StreakMeter(streak: Int, pops: Int) {
         Modifier
             .scale(scale.value)
             .clip(QP.Pill)
-            .background(Color(0x1AF59E0B))
-            .border(1.dp, Color(0x40F59E0B), QP.Pill)
-            .padding(horizontal = 10.dp, vertical = 3.dp),
+            .background(if (active) QP.BrassSoft else Color.Transparent)
+            .border(1.dp, if (active) QP.BrassBorder else Color.Transparent, QP.Pill)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("🔥", fontSize = 13.sp)
+        FlameIcon(color = if (active) QP.Brass else QP.InkTertiary)
         Spacer(Modifier.size(4.dp))
-        Text("$streak", color = QP.Amber, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-    }
-}
-
-@Composable
-private fun QuestionCard(label: String, text: String) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .shadow(20.dp, QP.RadiusXl, ambientColor = Color.Black, spotColor = Color.Black)
-            .glassCard(QP.RadiusXl)
-            .padding(horizontal = 20.dp, vertical = 24.dp)
-    ) {
-        Text(label.uppercase(), color = QP.Primary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        Spacer(Modifier.height(8.dp))
-        Text(text, color = QP.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp, letterSpacing = (-0.2).sp)
+        Text("$streak", color = if (active) QP.Brass else QP.InkTertiary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -205,36 +230,42 @@ private enum class OptState { Idle, Correct, Wrong, Disabled }
 
 @Composable
 private fun OptionCard(letter: String, text: String, state: OptState, onClick: () -> Unit) {
-    val shape = QP.RadiusLg
+    val shape = QP.RadiusControl
     val bg by animateColorAsState(
         when (state) {
-            OptState.Correct -> Color(0x2E10B981)
-            OptState.Wrong -> Color(0x2EF43F5E)
-            else -> QP.Surface3
+            OptState.Correct -> QP.CorrectBg
+            OptState.Wrong -> QP.WrongBg
+            else -> QP.Surface
         }, label = "optBg",
     )
     val border by animateColorAsState(
         when (state) {
-            OptState.Correct -> QP.Success
-            OptState.Wrong -> QP.Error
-            else -> QP.CardBorder
+            OptState.Correct -> QP.CorrectBorder
+            OptState.Wrong -> QP.WrongBorder
+            else -> QP.Border
         }, label = "optBorder",
     )
     val badgeBg by animateColorAsState(
         when (state) {
-            OptState.Correct -> QP.Success
-            OptState.Wrong -> QP.Error
-            else -> Color(0x0FFFFFFF)
+            OptState.Correct -> QP.Correct
+            OptState.Wrong -> QP.Wrong
+            else -> QP.SurfaceMuted
         }, label = "badgeBg",
     )
+    val textColor by animateColorAsState(
+        when (state) {
+            OptState.Correct -> QP.Correct
+            OptState.Wrong -> QP.Wrong
+            else -> QP.Ink
+        }, label = "optText",
+    )
 
-    // Shake on wrong answer (same keyframes as the CSS animation).
     val shake = remember { Animatable(0f) }
     LaunchedEffect(state) {
         if (state == OptState.Wrong) {
             shake.animateTo(0f, keyframes {
-                durationMillis = 400
-                -2f at 40; 3f at 80; -4f at 120; 4f at 160; -4f at 200; 4f at 240; -4f at 280; 3f at 320; -2f at 360; 0f at 400
+                durationMillis = 320
+                -2f at 48; 3f at 96; -3f at 160; 3f at 224; -2f at 272; 0f at 320
             })
         }
     }
@@ -243,30 +274,38 @@ private fun OptionCard(letter: String, text: String, state: OptState, onClick: (
         Modifier
             .fillMaxWidth()
             .offset { IntOffset((shake.value * density).toInt(), 0) }
-            .then(if (state == OptState.Correct) Modifier.shadow(16.dp, shape, ambientColor = QP.Success, spotColor = QP.Success) else Modifier)
+            .alpha(if (state == OptState.Disabled) 0.52f else 1f)
             .clip(shape)
             .background(bg)
             .border(1.dp, border, shape)
-            .pressable(enabled = state == OptState.Idle, pressedScale = 0.98f, onClick = onClick)
-            .heightIn(min = 60.dp)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .pressable(enabled = state == OptState.Idle, pressedScale = 0.99f, onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(32.dp)
-                .clip(CircleShape)
+                .size(26.dp)
+                .clip(RoundedCornerShape(7.dp))
                 .background(badgeBg)
-                .border(1.dp, if (state == OptState.Correct || state == OptState.Wrong) Color.Transparent else QP.CardBorder, CircleShape),
+                .border(1.dp, if (state == OptState.Correct || state == OptState.Wrong) Color.Transparent else QP.Border, RoundedCornerShape(7.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 letter,
-                color = if (state == OptState.Correct || state == OptState.Wrong) Color.White else QP.TextMuted,
-                fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+                color = if (state == OptState.Correct || state == OptState.Wrong) Color(0xFFFFFEFC) else QP.InkSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
             )
         }
-        Spacer(Modifier.size(14.dp))
-        Text(text, color = QP.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+        Spacer(Modifier.size(13.dp))
+        Text(text, color = textColor, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+        if (state == OptState.Correct) {
+            Spacer(Modifier.size(8.dp))
+            CheckIcon()
+        } else if (state == OptState.Wrong) {
+            Spacer(Modifier.size(8.dp))
+            CrossIcon()
+        }
     }
 }

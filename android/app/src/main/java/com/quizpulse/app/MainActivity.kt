@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -31,7 +32,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.border
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,19 +43,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quizpulse.app.data.Config
-import com.quizpulse.app.ui.BoltIcon
+import com.quizpulse.app.ui.BackChevronIcon
+import com.quizpulse.app.ui.BrandClockIcon
 import com.quizpulse.app.ui.ConfettiBurst
 import com.quizpulse.app.ui.GlowBackground
 import com.quizpulse.app.ui.LoadingScreen
@@ -73,7 +72,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val bar = SystemBarStyle.dark(QP.Bg.copy(alpha = 0f).toArgb())
+        val bar = SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb())
         enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
         setContent {
             QuizPulseTheme {
@@ -101,7 +100,7 @@ class MainActivity : ComponentActivity() {
             putExtra(Intent.EXTRA_SUBJECT, "QuizPulse — Trivia Challenge")
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        startActivity(Intent.createChooser(send, "Share Score"))
+        startActivity(Intent.createChooser(send, "Share Result"))
     }
 }
 
@@ -125,15 +124,25 @@ private fun App(state: UiState, vm: QuizViewModel, openSheet: () -> Unit, share:
         ) {
             Column(
                 Modifier
-                    .widthIn(max = 480.dp)
+                    .widthIn(max = 560.dp)
                     .fillMaxSize()
-                    .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)
             ) {
-                Header(soundOn = state.soundOn, onToggleSound = vm::toggleSound, onOpenSheet = openSheet)
+                Header(
+                    inQuiz = state.screen == Screen.Quiz,
+                    soundOn = state.soundOn,
+                    onExitQuiz = { confirmQuit = true },
+                    onToggleSound = vm::toggleSound,
+                    onOpenSheet = openSheet,
+                    onHome = {
+                        if (state.screen == Screen.Quiz) confirmQuit = true
+                        else if (state.screen != Screen.Setup) vm.backToSetup()
+                    },
+                )
                 AnimatedContent(
                     targetState = state.screen,
                     transitionSpec = {
-                        (fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 40 }) togetherWith fadeOut(tween(150))
+                        (fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 40 }) togetherWith fadeOut(tween(140))
                     },
                     label = "screen",
                 ) { screen ->
@@ -164,64 +173,84 @@ private fun App(state: UiState, vm: QuizViewModel, openSheet: () -> Unit, share:
     if (confirmQuit) {
         AlertDialog(
             onDismissRequest = { confirmQuit = false },
-            containerColor = Color(0xFF121826),
-            title = { Text("Quit this round?") },
-            text = { Text("Your progress in this round will be lost.", color = QP.TextMuted) },
+            containerColor = QP.Surface,
+            titleContentColor = QP.Ink,
+            title = { Text("Leave this round?", fontFamily = FontFamily.Serif, fontSize = 22.sp) },
+            text = { Text("Your progress in this round will be lost.", color = QP.InkSecondary, fontSize = 14.sp) },
             confirmButton = {
-                TextButton(onClick = { confirmQuit = false; vm.backToSetup() }) { Text("Quit", color = QP.Error) }
+                TextButton(onClick = { confirmQuit = false; vm.backToSetup() }) {
+                    Text("Leave", color = QP.Wrong, fontWeight = FontWeight.SemiBold)
+                }
             },
             dismissButton = {
-                TextButton(onClick = { confirmQuit = false }) { Text("Keep Playing", color = QP.Text) }
+                TextButton(onClick = { confirmQuit = false }) {
+                    Text("Stay", color = QP.Ink, fontWeight = FontWeight.Medium)
+                }
             },
         )
     }
 }
 
 @Composable
-private fun Header(soundOn: Boolean, onToggleSound: () -> Unit, onOpenSheet: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(38.dp)
-                .shadow(12.dp, RoundedCornerShape(12.dp), ambientColor = QP.Primary, spotColor = QP.Primary)
-                .clip(RoundedCornerShape(12.dp))
-                .background(QP.PrimaryGradient),
-            contentAlignment = Alignment.Center,
-        ) { BoltIcon() }
-        Spacer(Modifier.size(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                "QuizPulse",
-                style = TextStyle(
-                    brush = Brush.linearGradient(listOf(Color.White, Color.White, Color(0xFFC7D2FE))),
-                    fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp,
-                ),
-            )
-            Text("SHEET ENGINE", color = QP.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+private fun Header(
+    inQuiz: Boolean,
+    soundOn: Boolean,
+    onExitQuiz: () -> Unit,
+    onToggleSound: () -> Unit,
+    onOpenSheet: () -> Unit,
+    onHome: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.weight(1f).pressable(pressedScale = 0.98f, onClick = onHome),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(QP.Accent),
+                    contentAlignment = Alignment.Center,
+                ) { BrandClockIcon() }
+                Spacer(Modifier.size(10.dp))
+                Text(
+                    "QuizPulse",
+                    color = QP.Ink,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.4).sp,
+                )
+            }
+            if (inQuiz) {
+                HeaderIconButton(description = "Leave round", onClick = onExitQuiz) {
+                    BackChevronIcon(color = QP.InkSecondary)
+                }
+                Spacer(Modifier.size(4.dp))
+            }
+            HeaderIconButton(description = "Open Google Sheet database", onClick = onOpenSheet) {
+                SheetIcon(color = QP.InkSecondary)
+            }
+            Spacer(Modifier.size(4.dp))
+            HeaderIconButton(
+                description = if (soundOn) "Mute sound effects" else "Unmute sound effects",
+                onClick = onToggleSound,
+            ) { SoundIcon(on = soundOn, color = QP.InkSecondary) }
         }
-        IconCircle(
-            description = "View Google Sheet database",
-            bg = Color(0x1A10B981), border = Color(0x4D10B981), onClick = onOpenSheet,
-        ) { SheetIcon(color = Color(0xFF34D399)) }
-        Spacer(Modifier.size(8.dp))
-        IconCircle(
-            description = if (soundOn) "Mute sound effects" else "Unmute sound effects",
-            bg = QP.Surface5, border = QP.CardBorder, onClick = onToggleSound,
-        ) { SoundIcon(on = soundOn, color = QP.TextMuted) }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(QP.Border))
     }
 }
 
 @Composable
-private fun IconCircle(description: String, bg: Color, border: Color, onClick: () -> Unit, icon: @Composable () -> Unit) {
+private fun HeaderIconButton(description: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
     Box(
         Modifier
-            .size(40.dp)
+            .size(36.dp)
             .clip(CircleShape)
-            .background(bg)
-            .border(1.dp, border, CircleShape)
             .pressable(pressedScale = 0.92f, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,

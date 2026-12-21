@@ -233,16 +233,16 @@ class QuizViewModel(app: Application) : AndroidViewModel(app) {
             (accuracy == best.accuracy && total > best.total)
         val bestLine = if (isNewBest) {
             prefs.best = BestScore(accuracy, q.score, total)
-            if (best != null) "🏅 New personal best: ${q.score}/$total ($accuracy%)" else ""
+            if (best != null) "New personal best — ${q.score}/$total ($accuracy%)" else ""
         } else {
-            "Personal best: ${best!!.score}/${best.total} (${best.accuracy}%)"
+            "Personal best — ${best!!.score}/${best.total} (${best.accuracy}%)"
         }
 
         val (title, desc) = when {
-            accuracy == 100 -> "Perfection! 🏆" to "Remarkable trivia mastery across your Google Sheet questions!"
-            accuracy >= 80 -> "Mastermind! 🌟" to "Remarkable trivia mastery across your Google Sheet questions!"
-            accuracy >= 50 -> "Solid Run! 👍" to "Great effort! Practice makes perfect."
-            else -> "Keep Training! 📚" to "Check your Google Sheet and come back stronger."
+            accuracy == 100 -> "Flawless." to "Every single answer right — a clean sweep."
+            accuracy >= 80 -> "Remarkable." to "Strong command across your selected questions."
+            accuracy >= 50 -> "Well played." to "A solid showing. One more round to push higher."
+            else -> "Good warm-up." to "Every round sharpens recall — try again anytime."
         }
         val celebrate = accuracy >= 80
 
