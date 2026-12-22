@@ -71,7 +71,7 @@ fun HomeScreen(
             if (state.missedCount > 0) item(span = full) { MissedRow(state.missedCount, onMissed) }
             items(
                 categories, key = { it },
-                span = { GridItemSpan(if (wide && it in WIDE) 2 else 1) },
+                span = { GridItemSpan(if (it == SCENARIOS) maxLineSpan else if (wide && it in WIDE) 2 else 1) },
             ) { c -> CategoryTile(c, counts[c], state.bests[c], ready) { onCategory(c) } }
             item(span = full) {
                 Text(

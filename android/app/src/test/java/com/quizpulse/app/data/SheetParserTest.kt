@@ -10,7 +10,7 @@ class SheetParserTest {
     private val sample = """
         /*O_o*/
         google.visualization.Query.setResponse({"version":"0.6","status":"ok","table":{"cols":[],"rows":[
-          {"c":[{"v":"Mythology"},{"v":"Greek"},{"v":"Easy"},{"v":"King of the gods?"},{"v":"Zeus"},{"v":"Poseidon"},{"v":"Hades"},{"v":"Apollo"}]},
+          {"c":[{"v":"Mythology"},{"v":"Greek"},{"v":"Easy"},{"v":"King of the gods?"},{"v":"Zeus"},{"v":"Poseidon"},{"v":"Hades"},{"v":"Apollo"},{"v":"He drew the sky."}]},
           {"c":[{"v":"Mythology"},{"v":"Norse"},{"v":"Hard"},{"v":"Thor's hammer?"},{"v":"Mjolnir"},{"v":"Gungnir"},null,{"v":" "}]},
           {"c":[{"v":"Science"},{"v":"General"},{"v":"Medium"},{"v":"Atomic number of H?"},{"v":1.0},{"v":2.0},{"v":3.0},{"v":4.0}]},
           {"c":[{"v":"Science"},null,null,{"v":"No wrong answers"},{"v":"x"},null,null,null]},
@@ -26,7 +26,9 @@ class SheetParserTest {
         assertEquals(emptyList<String>(), data.categories["Science"]) // "General" is excluded
         // Row 4 dropped (no incorrect answers); orphan row kept with "General" category.
         assertEquals(4, data.questions.size)
+        assertEquals("He drew the sky.", data.questions[0].explanation)
         val thor = data.questions[1]
+        assertEquals("", thor.explanation)
         assertEquals("Thor's hammer?", thor.question)
         assertEquals(listOf("Gungnir"), thor.incorrectAnswers)
         assertEquals("hard", thor.difficulty)

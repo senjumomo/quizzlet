@@ -78,9 +78,12 @@ fun ResultsScreen(
                         Text(m.question.correctAnswer, color = QP.c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                         Text(
                             m.picked, color = QP.c.soft, fontSize = 17.sp, textDecoration = TextDecoration.LineThrough,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 15.dp).clearAndSetSemantics { contentDescription = "You said ${m.picked}" },
+                            modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { contentDescription = "You said ${m.picked}" },
                         )
-                        HorizontalDivider(color = QP.c.line)
+                        if (m.question.explanation.isNotEmpty()) {
+                            Text(m.question.explanation, color = QP.c.ink, fontSize = 17.sp, lineHeight = 24.sp, modifier = Modifier.padding(top = 6.dp))
+                        }
+                        HorizontalDivider(Modifier.padding(top = 15.dp), color = QP.c.line)
                     }
                 }
             }

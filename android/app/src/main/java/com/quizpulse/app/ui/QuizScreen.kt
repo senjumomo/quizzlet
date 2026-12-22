@@ -90,7 +90,7 @@ fun QuizScreen(
                     // Landscape, small phones or large text: question and answers scroll together.
                     key(quiz.index) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                            Prompt(quiz.current, Modifier.padding(vertical = 12.dp))
+                            Prompt(quiz.current, quiz.answered, Modifier.padding(vertical = 12.dp))
                             Answers(quiz, twoColumns, onChoose)
                         }
                     }
@@ -104,7 +104,7 @@ fun QuizScreen(
                         label = "question",
                     ) { i ->
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                            Prompt(quiz.questions[i], Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp))
+                            Prompt(quiz.questions[i], i < quiz.picks.size, Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp))
                         }
                     }
                     Answers(quiz, twoColumns, onChoose)
@@ -117,7 +117,11 @@ fun QuizScreen(
                 if (quiz.answered) {
                     val right = quiz.marks.last()
                     Text(
-                        if (!right) "Not this time" else if (quiz.streak > 2) "${quiz.streak} in a row!" else "Correct!",
+                        when {
+                            right && quiz.streak > 2 -> "${quiz.streak} in a row!"
+                            quiz.current.category == SCENARIOS -> if (right) "You made it." else "It got you."
+                            else -> if (right) "Correct!" else "Not this time"
+                        },
                         color = look.on, fontSize = 19.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                     )
@@ -129,7 +133,7 @@ fun QuizScreen(
 }
 
 @Composable
-private fun Prompt(q: Question, modifier: Modifier) {
+private fun Prompt(q: Question, answered: Boolean, modifier: Modifier) {
     val look = Looks.of(q.category)
     val sub = q.subcategory.takeUnless { it.equals("general", ignoreCase = true) }.orEmpty()
     val long = q.question.length > 90
@@ -142,6 +146,10 @@ private fun Prompt(q: Question, modifier: Modifier) {
             q.question, color = look.on, fontWeight = FontWeight.ExtraBold,
             fontSize = if (long) 24.sp else 30.sp, lineHeight = if (long) 28.sp else 34.sp,
             modifier = Modifier.padding(top = 10.dp).semantics { heading() },
+        )
+        if (answered && q.explanation.isNotEmpty()) Text(
+            q.explanation, color = look.on, fontSize = 18.sp, lineHeight = 25.sp,
+            modifier = Modifier.padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
 }

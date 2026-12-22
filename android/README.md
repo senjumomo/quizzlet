@@ -58,6 +58,8 @@ app/src/main/java/com/quizpulse/app/
 
 The spreadsheet ID is set in `data/Models.kt` (`Config.SPREADSHEET_ID`).
 
+Sheet columns: Category, Subcategory, Difficulty, Question, Correct Answer, Incorrect 1 to 3, and an optional Explanation shown after the question is answered.
+
 Category colours and illustrations are in `ui/Looks.kt` and mirror the `T` table in the web app's `index.html`. A category added to the sheet without an entry there gets a neutral fallback.
 
 The typeface is [Gabarito](https://github.com/naipefoundry/gabarito), under the SIL Open Font License (`app/src/main/assets/Gabarito-OFL.txt`).

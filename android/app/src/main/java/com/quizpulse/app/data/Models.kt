@@ -7,6 +7,8 @@ data class Question(
     val question: String,
     val correctAnswer: String,
     val incorrectAnswers: List<String>,
+    /** Optional note shown once the question is answered. */
+    val explanation: String = "",
 )
 
 data class SheetData(

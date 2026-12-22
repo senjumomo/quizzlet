@@ -91,6 +91,16 @@ class ScreenshotTest {
 
     @Test @Config(qualifiers = "w800dp-h360dp-land-xhdpi") fun quizLandscape() = shot("3-quiz-landscape", quiz(answered))
 
+    @Test fun quizScenario() = shot("3-quiz-scenario", quiz(QuizState(
+        questions = List(10) {
+            q(SCENARIOS, "Your Dog", "Your dog is scratching at the back door to come in. Then you look down. He is asleep at your feet. What do you do?",
+                "Keep the door shut", "Let it in before it wakes him", "Call his name through the door", "Step outside to check")
+                .copy(explanation = "The real one is already inside. Whatever is out there learned his scratch.")
+        },
+        filters = null, choices = listOf("Let it in before it wakes him", "Keep the door shut", "Call his name through the door", "Step outside to check"),
+        picks = listOf("Let it in before it wakes him"),
+    )))
+
     @Test fun results() = shot("4-results") {
         ResultsScreen(
             ResultState(

@@ -34,10 +34,13 @@ private fun art(vararg shapes: Shape): ImageVector =
         .apply { shapes.forEach { it() } }
         .build()
 
+/** Scenario category: gets a full-width tile and its own verdicts. */
+const val SCENARIOS = "Something Is Off"
+
 object Looks {
     /** Board order; categories the sheet adds later follow alphabetically with [fallback]. */
     val order = listOf(
-        "Mythology", "Geography", "Music", "Science", "Sports", "Entertainment", "Literature",
+        SCENARIOS, "Mythology", "Geography", "Music", "Science", "Sports", "Entertainment", "Literature",
         "Animals", "Video Games", "Food & Drink", "Series", "Cryptids", "General Knowledge", "History",
     )
 
@@ -49,6 +52,17 @@ object Looks {
         ))
 
     private val all = mapOf(
+        SCENARIOS to Look(0xFF0D1830, dark = true, art(
+            fill("M10 46a42 42 0 1 0 84 0a42 42 0 1 0 -84 0z", 0xFFE9E3C4),
+            fill("M28 26a6 6 0 1 0 12 0a6 6 0 1 0 -12 0z", 0xFFD3CBA4),
+            fill("M71 58a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z", 0xFFD3CBA4),
+            fill("M18 100 28 58 22 20 42 38h20l20-18-6 38 10 42z", 0xFF05070D),
+            fill("M36 54a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z", 0xFFFF3B30),
+            fill("M58 54a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z", 0xFFFF3B30),
+            fill("M39.4 54a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z", 0xFFFFFFFF),
+            fill("M61.4 54a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z", 0xFFFFFFFF),
+            line("M33 72l5 7 5-7 5 7 5-7 5 7 5-7 5 7 4-7", 0xFFFFFFFF, 2.5f),
+        )),
         "Mythology" to Look(0xFF5A34C8, dark = true, art(
             fill("M50 4 22 50h20L32 98l46-58H56L70 4z", 0xFFFFD23F),
             fill("M70 4 56 40h22L32 98l22-50H36z", 0xFFF2A900),

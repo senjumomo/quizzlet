@@ -15,7 +15,7 @@ class SheetException(message: String) : Exception(message)
 /**
  * Parses the Google Visualization (gviz) response for the question sheet.
  *
- * Columns: Category | Subcategory | Difficulty | Question | Correct | Incorrect 1..3
+ * Columns: Category | Subcategory | Difficulty | Question | Correct | Incorrect 1..3 | Explanation (optional)
  */
 object SheetParser {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -83,6 +83,7 @@ object SheetParser {
                 correctAnswer = at(4).orEmpty(),
                 incorrectAnswers = listOf(at(5), at(6), at(7)).filterNotNull()
                     .filter { it.isNotEmpty() && it != at(4) }.distinct(),
+                explanation = at(8).orEmpty(),
             )
             if (q.question.isNotEmpty() && q.correctAnswer.isNotEmpty() && q.incorrectAnswers.isNotEmpty()) {
                 questions += q
