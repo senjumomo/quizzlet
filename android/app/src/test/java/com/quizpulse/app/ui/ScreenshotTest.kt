@@ -71,6 +71,8 @@ class ScreenshotTest {
 
     @Test fun home() = shot("1-home", home(ready))
 
+    @Test @Config(qualifiers = "w800dp-h1280dp-xhdpi") fun homeTablet() = shot("1-home-tablet", home(ready))
+
     @Test @Config(qualifiers = "+night") fun homeDark() = shot("1-home-dark", home(ready))
 
     @Test fun homeOffline() = shot("1-home-offline", home(UiState(error = "Could not reach the question sheet. Check your connection.")))

@@ -40,7 +40,7 @@ const val SCENARIOS = "Something Is Off"
 object Looks {
     /** Board order; categories the sheet adds later follow alphabetically with [fallback]. */
     val order = listOf(
-        SCENARIOS, "Mythology", "Geography", "Music", "Science", "Sports", "Entertainment", "Literature",
+        SCENARIOS, "Mythology", "Geography", "Music", "Science", "Sports", "Entertainment", "Space", "Literature",
         "Animals", "Video Games", "Food & Drink", "Series", "Cryptids", "General Knowledge", "History",
     )
 
@@ -66,6 +66,16 @@ object Looks {
         "Mythology" to Look(0xFF5A34C8, dark = true, art(
             fill("M50 4 22 50h20L32 98l46-58H56L70 4z", 0xFFFFD23F),
             fill("M70 4 56 40h22L32 98l22-50H36z", 0xFFF2A900),
+        )),
+        "Space" to Look(0xFF2A1458, dark = true, art(
+            fill("M14 48a36 36 0 1 0 72 0a36 36 0 1 0 -72 0z", 0xFFFF7A2F),
+            fill("M20 48a30 30 0 1 0 60 0a30 30 0 1 0 -60 0z", 0xFFFFC45C),
+            fill("M25 48a25 25 0 1 0 50 0a25 25 0 1 0 -50 0z", 0xFF000000),
+            fill("M0 56C20 43 80 43 100 56C80 70 20 70 0 56z", 0xFFFF9A3D),
+            fill("M12 56C30 50 70 50 88 56C70 62 30 62 12 56z", 0xFFFFF1C9),
+            fill("M7.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z", 0xFFFFFFFF),
+            fill("M88 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z", 0xFFFFFFFF),
+            fill("M14 88a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z", 0xFFFFFFFF),
         )),
         "Science" to Look(0xFF00736E, dark = true, art(
             fill("M38 8h24v28l26 46a10 10 0 0 1-9 15H21a10 10 0 0 1-9-15l26-46z", 0xFFC9F5EE),
