@@ -5,14 +5,17 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.quizpulse.app.data.BestScore
+import com.quizpulse.app.data.Config
 import com.quizpulse.app.data.Filters
 import com.quizpulse.app.data.Prefs
 import com.quizpulse.app.data.Question
 import com.quizpulse.app.data.QuestionPicker
+import com.quizpulse.app.data.RoundOptions
 import com.quizpulse.app.data.SheetRepository
 import com.quizpulse.app.fx.Haptic
 import com.quizpulse.app.fx.Haptics
 import com.quizpulse.app.fx.SoundEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,56 +23,55 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-enum class Screen { Setup, Loading, Quiz, Results }
-
-sealed interface SheetStatus {
-    data object Syncing : SheetStatus
-    data class Ready(val totalQuestions: Int) : SheetStatus
-    data object Offline : SheetStatus
-}
-
-enum class RetryAction { LoadMetadata, StartQuiz }
-
-data class ErrorBanner(val message: String, val retry: RetryAction)
+enum class Screen { Home, Quiz, Results }
 
 data class QuizState(
     val questions: List<Question>,
-    val index: Int = 0,
+    /** What was chosen on the round sheet, or null for a mixed or replay round. */
+    val filters: Filters?,
     val choices: List<String>,
-    val selected: String? = null,
-    val score: Int = 0,
-    val streak: Int = 0,
-    val maxStreak: Int = 0,
-    val streakPops: Int = 0,
-    val startedAt: Long,
+    /** The answer picked for each question so far. */
+    val picks: List<String> = emptyList(),
+    val index: Int = 0,
+    val startedAt: Long = 0,
 ) {
     val current: Question get() = questions[index]
-    val answered: Boolean get() = selected != null
+    val answered: Boolean get() = picks.size > index
     val isLast: Boolean get() = index + 1 >= questions.size
+    val marks: List<Boolean> get() = picks.mapIndexed { i, p -> p == questions[i].correctAnswer }
+    val streak: Int get() = marks.takeLastWhile { it }.size
 }
 
+data class Miss(val question: Question, val picked: String)
+
 data class ResultState(
-    val score: Int,
-    val total: Int,
-    val accuracy: Int,
-    val maxStreak: Int,
-    val seconds: Long,
-    val title: String,
-    val description: String,
-    val bestLine: String,
-    val celebrate: Boolean,
-)
+    val category: String,
+    val marks: List<Boolean>,
+    val missed: List<Miss>,
+    val bestStreak: Int,
+    val seconds: Int,
+    val message: String,
+    val filters: Filters?,
+) {
+    val score: Int get() = marks.count { it }
+    val total: Int get() = marks.size
+    val celebrate: Boolean get() = score * 5 >= total * 4
+}
 
 data class UiState(
-    val screen: Screen = Screen.Setup,
-    val filters: Filters = Filters(),
+    val screen: Screen = Screen.Home,
     val soundOn: Boolean = true,
-    val sheetStatus: SheetStatus = SheetStatus.Syncing,
-    val categories: Map<String, List<String>> = emptyMap(),
-    val error: ErrorBanner? = null,
+    val questions: List<Question> = emptyList(),
+    val error: String? = null,
+    val bests: Map<String, BestScore> = emptyMap(),
+    val missed: Set<String> = emptySet(),
+    /** Non-null while the round sheet is open. */
+    val round: RoundOptions? = null,
     val quiz: QuizState? = null,
     val result: ResultState? = null,
-)
+) {
+    val missedCount: Int get() = questions.count { it.question in missed }
+}
 
 class QuizViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = Prefs(app)
@@ -78,16 +80,16 @@ class QuizViewModel(app: Application) : AndroidViewModel(app) {
     private val haptics = Haptics(app)
 
     private val _state = MutableStateFlow(
-        UiState(filters = prefs.loadFilters(), soundOn = prefs.soundEnabled)
+        UiState(soundOn = prefs.soundEnabled, bests = prefs.loadBests(), missed = prefs.missed)
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
         sound.enabled = _state.value.soundOn
-        loadMetadata()
+        load()
     }
 
-    fun tap() = haptics.trigger(Haptic.Tap)
+    private fun tap() = haptics.trigger(Haptic.Tap)
 
     fun toggleSound() {
         val on = !_state.value.soundOn
@@ -97,111 +99,86 @@ class QuizViewModel(app: Application) : AndroidViewModel(app) {
         tap()
     }
 
-    private fun updateFilters(block: (Filters) -> Filters) {
-        _state.update { it.copy(filters = block(it.filters)) }
-        prefs.saveFilters(_state.value.filters)
-        tap()
-    }
-
-    fun setAmount(n: Int) = updateFilters { it.copy(amount = n) }
-    fun setDifficulty(d: String) = updateFilters { it.copy(difficulty = d) }
-    fun setCategory(c: String) = updateFilters { it.copy(category = c, subcategory = "") }
-    fun setSubcategory(s: String) = updateFilters { it.copy(subcategory = s) }
-
-    fun retry() {
-        val action = _state.value.error?.retry ?: return
+    fun load() {
         _state.update { it.copy(error = null) }
-        when (action) {
-            RetryAction.LoadMetadata -> loadMetadata()
-            RetryAction.StartQuiz -> startQuiz()
-        }
-    }
-
-    fun loadMetadata() {
-        _state.update { it.copy(sheetStatus = SheetStatus.Syncing) }
         viewModelScope.launch {
             try {
                 val data = repo.load()
-                _state.update { s ->
-                    // Drop a saved category/subcategory that no longer exists in the sheet.
-                    val f = s.filters
-                    val subs = data.categories[f.category]
-                    val fixed = when {
-                        f.category.isEmpty() -> f.copy(subcategory = "")
-                        subs == null -> f.copy(category = "", subcategory = "")
-                        f.subcategory.isNotEmpty() && f.subcategory !in subs -> f.copy(subcategory = "")
-                        else -> f
-                    }
-                    s.copy(
-                        sheetStatus = SheetStatus.Ready(data.totalRows),
-                        categories = data.categories,
-                        filters = fixed,
-                    )
-                }
+                _state.update { it.copy(questions = data.questions) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _state.update {
-                    it.copy(
-                        sheetStatus = SheetStatus.Offline,
-                        error = ErrorBanner(e.message ?: "Could not load the Google Sheet.", RetryAction.LoadMetadata),
-                    )
-                }
+                _state.update { it.copy(error = e.message ?: "Could not load the question sheet.") }
             }
         }
     }
 
-    fun startQuiz() {
+    // ---- Choosing a round ----
+
+    fun openCategory(category: String) {
         tap()
-        _state.update { it.copy(screen = Screen.Loading, error = null) }
-        viewModelScope.launch {
-            try {
-                val data = repo.load()
-                if (_state.value.sheetStatus !is SheetStatus.Ready) {
-                    _state.update { it.copy(sheetStatus = SheetStatus.Ready(data.totalRows), categories = data.categories) }
-                }
-                val picked = QuestionPicker.pick(data.questions, _state.value.filters)
-                if (_state.value.screen != Screen.Loading) return@launch // user backed out
-                _state.update {
-                    it.copy(
-                        screen = Screen.Quiz,
-                        quiz = QuizState(
-                            questions = picked,
-                            choices = shuffledChoices(picked[0]),
-                            startedAt = SystemClock.elapsedRealtime(),
-                        ),
-                        result = null,
-                    )
-                }
-            } catch (e: Exception) {
-                if (_state.value.screen != Screen.Loading) return@launch
-                _state.update {
-                    it.copy(
-                        screen = Screen.Setup,
-                        error = ErrorBanner(e.message ?: "Error connecting to Google Sheet.", RetryAction.StartQuiz),
-                    )
-                }
-            }
+        setRound(prefs.loadFilters().copy(category = category))
+    }
+
+    fun setTopic(t: String) = editRound { it.copy(subcategory = t) }
+    fun setDifficulty(d: String) = editRound { it.copy(difficulty = d) }
+    fun setAmount(n: Int) = editRound { it.copy(amount = n) }
+    fun closeRound() = _state.update { it.copy(round = null) }
+
+    private fun editRound(change: (Filters) -> Filters) {
+        val r = _state.value.round ?: return
+        tap()
+        setRound(change(r.filters))
+    }
+
+    private fun setRound(f: Filters) = _state.update { it.copy(round = RoundOptions.of(it.questions, f)) }
+
+    fun playRound() {
+        val f = _state.value.round?.filters ?: return
+        prefs.saveFilters(f)
+        start(QuestionPicker.filter(_state.value.questions, f), f.amount, f)
+    }
+
+    fun playMix() = start(_state.value.questions, Config.MIX_SIZE, null)
+
+    fun playMissed() = _state.value.let { s ->
+        start(s.questions.filter { it.question in s.missed }, Config.MIX_SIZE, null)
+    }
+
+    fun replayMissed() {
+        val missed = _state.value.result?.missed ?: return
+        start(missed.map { it.question }, missed.size, null)
+    }
+
+    fun newRound() {
+        val f = _state.value.result?.filters ?: return playMix()
+        start(QuestionPicker.filter(_state.value.questions, f), f.amount, f)
+    }
+
+    private fun start(pool: List<Question>, amount: Int, filters: Filters?) {
+        val picked = pool.shuffled().take(amount)
+        if (picked.isEmpty()) return
+        tap()
+        _state.update {
+            it.copy(
+                screen = Screen.Quiz,
+                round = null,
+                quiz = QuizState(picked, filters, choices(picked[0]), startedAt = SystemClock.elapsedRealtime()),
+            )
         }
     }
 
-    private fun shuffledChoices(q: Question) = (q.incorrectAnswers + q.correctAnswer).shuffled()
+    private fun choices(q: Question) = (q.incorrectAnswers + q.correctAnswer).shuffled()
+
+    // ---- Playing ----
 
     fun choose(choice: String) {
         val q = _state.value.quiz ?: return
         if (q.answered) return
         val correct = choice == q.current.correctAnswer
-        val next = if (correct) {
-            val streak = q.streak + 1
-            q.copy(
-                selected = choice,
-                score = q.score + 1,
-                streak = streak,
-                maxStreak = maxOf(q.maxStreak, streak),
-                streakPops = q.streakPops + 1,
-            )
-        } else {
-            q.copy(selected = choice, streak = 0)
-        }
-        _state.update { it.copy(quiz = next) }
+        val missed = _state.value.missed.let { if (correct) it - q.current.question else it + q.current.question }
+        prefs.missed = missed
+        _state.update { it.copy(quiz = q.copy(picks = q.picks + choice), missed = missed) }
         if (correct) {
             sound.playCorrect(); haptics.trigger(Haptic.Correct)
         } else {
@@ -213,58 +190,58 @@ class QuizViewModel(app: Application) : AndroidViewModel(app) {
         val q = _state.value.quiz ?: return
         if (!q.answered) return
         tap()
-        if (q.isLast) {
-            showResults(q)
-        } else {
-            val i = q.index + 1
-            _state.update {
-                it.copy(quiz = q.copy(index = i, selected = null, choices = shuffledChoices(q.questions[i])))
-            }
-        }
+        if (q.isLast) return finish(q)
+        val i = q.index + 1
+        _state.update { it.copy(quiz = q.copy(index = i, choices = choices(q.questions[i]))) }
     }
 
-    private fun showResults(q: QuizState) {
-        val total = q.questions.size
-        val accuracy = (q.score * 100.0 / total).roundToInt()
-        val seconds = ((SystemClock.elapsedRealtime() - q.startedAt) / 1000.0).roundToInt().toLong()
+    private fun finish(q: QuizState) {
+        val marks = q.marks
+        val score = BestScore(marks.count { it }, marks.size)
+        val category = q.filters?.category
+        val old = category?.let { _state.value.bests[it] }
+        val isBest = category != null && score.beats(old)
+        if (isBest) prefs.saveBest(category!!, score)
 
-        val best = prefs.best
-        val isNewBest = best == null || accuracy > best.accuracy ||
-            (accuracy == best.accuracy && total > best.total)
-        val bestLine = if (isNewBest) {
-            prefs.best = BestScore(accuracy, q.score, total)
-            if (best != null) "New personal best — ${q.score}/$total ($accuracy%)" else ""
-        } else {
-            "Personal best — ${best!!.score}/${best.total} (${best.accuracy}%)"
-        }
-
-        val (title, desc) = when {
-            accuracy == 100 -> "Flawless." to "Every single answer right — a clean sweep."
-            accuracy >= 80 -> "Remarkable." to "Strong command across your selected questions."
-            accuracy >= 50 -> "Well played." to "A solid showing. One more round to push higher."
-            else -> "Good warm-up." to "Every round sharpens recall — try again anytime."
-        }
-        val celebrate = accuracy >= 80
-
+        var run = 0
+        val bestStreak = marks.maxOf { ok -> run = if (ok) run + 1 else 0; run }
+        val share = score.score.toDouble() / score.total
+        val result = ResultState(
+            category = category ?: q.current.category,
+            marks = marks,
+            missed = q.questions.zip(q.picks) { question, pick -> Miss(question, pick) }
+                .filter { it.picked != it.question.correctAnswer },
+            bestStreak = bestStreak,
+            seconds = ((SystemClock.elapsedRealtime() - q.startedAt) / 1000.0).roundToInt().coerceAtLeast(1),
+            message = when {
+                isBest && old != null && share > old.score.toDouble() / old.total -> "Your best $category round yet."
+                share == 1.0 -> "A clean sweep."
+                share >= .7 -> "Strong round."
+                share >= .4 -> "Plenty to build on."
+                else -> "Tough one. Have a look at the answers."
+            },
+            filters = q.filters,
+        )
         _state.update {
             it.copy(
                 screen = Screen.Results,
-                result = ResultState(q.score, total, accuracy, q.maxStreak, seconds, title, desc, bestLine, celebrate),
+                result = result,
+                bests = if (isBest) it.bests + (category!! to score) else it.bests,
             )
         }
-        if (celebrate) {
+        if (result.celebrate) {
             sound.playFinish(); haptics.trigger(Haptic.Finish)
         }
     }
 
-    fun backToSetup() {
+    fun goHome() {
         tap()
-        _state.update { it.copy(screen = Screen.Setup, quiz = null) }
+        _state.update { it.copy(screen = Screen.Home) }
     }
 
     fun shareText(): String {
         val r = _state.value.result ?: return ""
-        return "I just scored ${r.score}/${r.total} (${r.accuracy}%) on QuizPulse! " +
-            "Can you beat my streak of ${r.maxStreak}? 🔥 Play here: ${com.quizpulse.app.data.Config.WEB_URL}"
+        val topic = r.filters?.let { " (${it.category})" }.orEmpty()
+        return "I got ${r.score} of ${r.total} on QuizPulse$topic. Can you beat it? ${Config.WEB_URL}"
     }
 }

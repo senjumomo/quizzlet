@@ -1,22 +1,22 @@
 package com.quizpulse.app.ui
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.view.drawToBitmap
-import androidx.compose.ui.unit.dp
+import com.quizpulse.app.Miss
 import com.quizpulse.app.QuizState
 import com.quizpulse.app.ResultState
-import com.quizpulse.app.SheetStatus
 import com.quizpulse.app.UiState
+import com.quizpulse.app.data.BestScore
 import com.quizpulse.app.data.Filters
 import com.quizpulse.app.data.Question
+import com.quizpulse.app.data.RoundOptions
 import com.quizpulse.app.ui.theme.QuizPulseTheme
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -40,15 +40,7 @@ class ScreenshotTest {
 
     private fun shot(name: String, content: @Composable () -> Unit) {
         assumeTrue(outDir.isNotEmpty())
-        rule.setContent {
-            QuizPulseTheme {
-                GlowBackground {
-                    Box(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 16.dp)) {
-                        content()
-                    }
-                }
-            }
-        }
+        rule.setContent { QuizPulseTheme(content) }
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         val bmp = rule.activity.window.decorView.drawToBitmap()
@@ -56,58 +48,55 @@ class ScreenshotTest {
         File(outDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private val cats = mapOf(
-        "Cryptids" to emptyList(),
-        "General Knowledge" to emptyList(),
-        "History" to listOf("Ancient", "Modern"),
-        "Mythology" to listOf("Egyptian", "Greek", "Norse"),
-        "Science" to emptyList(),
-        "Video Games" to emptyList(),
+    private fun q(category: String, sub: String, text: String, right: String, vararg wrong: String) =
+        Question(category, sub, "easy", text, right, wrong.toList())
+
+    private val thor = q("Mythology", "Norse", "What is the name of Thor's hammer in Norse mythology?", "Mjolnir", "Gungnir", "Gram", "Hrunting")
+    private val questions = Looks.order.flatMap { c -> List(12 + c.length) { q(c, "", "$c $it", "a", "b") } } +
+        listOf("Greek" to 24, "Norse" to 9, "Egyptian" to 7, "Roman" to 3).flatMap { (s, n) -> List(n) { q("Mythology", s, "$s $it", "a", "b") } }
+
+    private fun home(state: UiState) = @Composable { HomeScreen(state, {}, {}, {}, {}, {}, {}) }
+    private fun quiz(state: QuizState, leaving: Boolean = false) = @Composable { QuizScreen(state, true, leaving, {}, {}, {}, {}, {}, {}) }
+
+    private val answered = QuizState(
+        questions = List(10) { thor }, filters = null, index = 3,
+        choices = listOf("Gungnir", "Mjolnir", "Gram", "Hrunting"),
+        picks = listOf("Mjolnir", "Gram", "Mjolnir", "Gram"),
     )
 
-    private val q = Question(
-        "Mythology", "Norse", "easy",
-        "What is the name of Thor's hammer in Norse mythology?",
-        "Mjolnir", listOf("Gungnir", "Gram", "Hrunting"),
+    private val ready = UiState(
+        questions = questions, bests = mapOf("Science" to BestScore(8, 10)),
+        missed = setOf("Greek 1", "Greek 2", "Music 3"),
     )
 
-    @Test fun setup() = shot("1-setup") {
-        SetupScreen(
-            UiState(
-                filters = Filters(amount = 10, category = "Mythology", subcategory = "Greek"),
-                sheetStatus = SheetStatus.Ready(128),
-                categories = cats,
-            ), {}, {}, {}, {}, {}, {},
-        )
+    @Test fun home() = shot("1-home", home(ready))
+
+    @Test @Config(qualifiers = "+night") fun homeDark() = shot("1-home-dark", home(ready))
+
+    @Test fun homeOffline() = shot("1-home-offline", home(UiState(error = "Could not reach the question sheet. Check your connection.")))
+
+    @Test fun round() = shot("2-round") {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+            RoundSheet(RoundOptions.of(questions, Filters(category = "Mythology", subcategory = "Egyptian")), {}, {}, {}, {}, {})
+        }
     }
 
-    @Test fun setupError() = shot("2-setup-error") {
-        SetupScreen(
-            UiState(
-                sheetStatus = SheetStatus.Offline,
-                error = com.quizpulse.app.ErrorBanner("Failed to reach Google Sheet. Check your connection or share permissions.", com.quizpulse.app.RetryAction.LoadMetadata),
-            ), {}, {}, {}, {}, {}, {},
-        )
-    }
+    @Test fun quizAnswered() = shot("3-quiz", quiz(answered))
 
-    @Test fun quizAnswered() = shot("3-quiz") {
-        QuizScreen(
-            QuizState(
-                questions = List(10) { q }, index = 3,
-                choices = listOf("Gungnir", "Mjolnir", "Gram", "Hrunting"),
-                selected = "Gram", score = 2, streak = 0, maxStreak = 2, startedAt = 0,
-            ), {}, {},
-        )
-    }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.3f) fun quizSmall() = shot("3-quiz-small", quiz(
+        answered.copy(
+            questions = List(10) { thor.copy(category = "Geography", question = "A deliberately long question that keeps going so that it has to scroll on a very small phone with large text turned on, and still leaves the answers in reach?") },
+        ), leaving = true,
+    ))
+
+    @Test @Config(qualifiers = "w800dp-h360dp-land-xhdpi") fun quizLandscape() = shot("3-quiz-landscape", quiz(answered))
 
     @Test fun results() = shot("4-results") {
-        Column {
-            ResultsScreen(
-                ResultState(9, 10, 90, 6, 74, "Mastermind! 🌟",
-                    "Remarkable trivia mastery across your Google Sheet questions!",
-                    "🏅 New personal best: 9/10 (90%)", true),
-                {}, {},
-            )
-        }
+        ResultsScreen(
+            ResultState(
+                "Mythology", List(10) { it != 1 && it != 3 }, listOf(Miss(thor, "Gram"), Miss(thor.copy(question = "Which Egyptian goddess was the wife and sister of Osiris?", correctAnswer = "Isis"), "Hathor")),
+                6, 74, "Your best Mythology round yet.", Filters(category = "Mythology"),
+            ), {}, {}, {}, {},
+        )
     }
 }

@@ -30,19 +30,14 @@ private class Particle(
 }
 
 private val COLORS = listOf(
-    Color(0xFF1E4D3B),
-    Color(0xFF3F7C61),
-    Color(0xFFA66F24),
-    Color(0xFFC9974C),
-    Color(0xFFB4533C),
-    Color(0xFFD7CBB8),
+    Color(0xFFFFD23F), Color(0xFFFF6FA3), Color(0xFF7CC6F5), Color(0xFFCBE44C), Color(0xFFFF8A2B), Color.White,
 )
 private const val FRAMES = 120
 
 @Composable
 fun ConfettiBurst(trigger: Any, modifier: Modifier = Modifier) {
     val particles = remember(trigger) {
-        List(70) {
+        List(90) {
             Particle(
                 w = Random.nextFloat() * 6f + 4f,
                 h = Random.nextFloat() * 3.5f + 2.5f,

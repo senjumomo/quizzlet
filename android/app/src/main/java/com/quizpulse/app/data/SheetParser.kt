@@ -81,7 +81,8 @@ object SheetParser {
                 difficulty = at(2)?.lowercase()?.ifEmpty { null } ?: "medium",
                 question = at(3).orEmpty(),
                 correctAnswer = at(4).orEmpty(),
-                incorrectAnswers = listOf(at(5), at(6), at(7)).filterNotNull().filter { it.isNotEmpty() },
+                incorrectAnswers = listOf(at(5), at(6), at(7)).filterNotNull()
+                    .filter { it.isNotEmpty() && it != at(4) }.distinct(),
             )
             if (q.question.isNotEmpty() && q.correctAnswer.isNotEmpty() && q.incorrectAnswers.isNotEmpty()) {
                 questions += q
@@ -97,7 +98,7 @@ object QuestionPicker {
         var out = pool
         if (f.category.isNotEmpty()) {
             val t = f.category.lowercase()
-            out = out.filter { val c = it.category.lowercase(); c.contains(t) || t.contains(c) }
+            out = out.filter { it.category.lowercase() == t }
         }
         if (f.subcategory.isNotEmpty()) {
             val t = f.subcategory.lowercase()
@@ -113,7 +114,7 @@ object QuestionPicker {
     fun pick(pool: List<Question>, f: Filters, random: kotlin.random.Random = kotlin.random.Random): List<Question> {
         val matches = filter(pool, f)
         if (matches.isEmpty()) {
-            throw SheetException("No questions found matching your chosen filters. Try another category or difficulty!")
+            throw SheetException("No questions match that. Try another topic or difficulty.")
         }
         return matches.shuffled(random).take(f.amount)
     }

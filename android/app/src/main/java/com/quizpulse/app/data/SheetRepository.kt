@@ -16,7 +16,7 @@ class SheetRepository(private val sheetId: String = Config.SPREADSHEET_ID) {
     suspend fun load(forceRefresh: Boolean = false): SheetData = mutex.withLock {
         cached?.takeIf { !forceRefresh }?.let { return it }
         val data = withContext(Dispatchers.IO) { SheetParser.parse(fetch()) }
-        if (data.questions.isEmpty()) throw SheetException("Your Google Sheet appears to be empty.")
+        if (data.questions.isEmpty()) throw SheetException("The question sheet is empty.")
         cached = data
         data
     }
@@ -33,13 +33,13 @@ class SheetRepository(private val sheetId: String = Config.SPREADSHEET_ID) {
         try {
             val code = conn.responseCode
             if (code !in 200..299) {
-                throw SheetException("Failed to reach Google Sheet (HTTP $code). Check its share permissions.")
+                throw SheetException("Could not open the question sheet (HTTP $code).")
             }
             return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } catch (e: SocketTimeoutException) {
-            throw SheetException("Connection timed out. Check that your Google Sheet has view permissions.")
+            throw SheetException("The question sheet took too long to answer.")
         } catch (e: IOException) {
-            throw SheetException("Failed to reach Google Sheet. Check your connection or share permissions.")
+            throw SheetException("Could not reach the question sheet. Check your connection.")
         } finally {
             conn.disconnect()
         }

@@ -11,7 +11,7 @@ data class Question(
 
 data class SheetData(
     val questions: List<Question>,
-    /** Number of rows that have a category (matches the web app's badge count). */
+    /** Number of rows that have a category. */
     val totalRows: Int,
     /** Category -> sorted subcategories (excluding "General"). */
     val categories: Map<String, List<String>>,
@@ -24,12 +24,20 @@ data class Filters(
     val subcategory: String = "",
 )
 
-data class BestScore(val accuracy: Int, val score: Int, val total: Int)
+data class BestScore(val score: Int, val total: Int) {
+    /** Higher accuracy wins; a longer round breaks ties. */
+    fun beats(other: BestScore?): Boolean {
+        if (other == null) return true
+        val a = score * other.total
+        val b = other.score * total
+        return a > b || (a == b && total > other.total)
+    }
+}
 
 object Config {
     const val SPREADSHEET_ID = "1o3kNHih-35T5-ssvNaJ9i4TAs38zSQHKyhBqTZ9AYX4"
     const val SHEET_URL = "https://docs.google.com/spreadsheets/d/$SPREADSHEET_ID/edit"
     const val WEB_URL = "https://senjumomo.github.io/quizzlet/"
-    val AMOUNTS = listOf(5, 10, 15, 25)
-    val DIFFICULTIES = listOf("" to "All", "easy" to "Easy", "medium" to "Med", "hard" to "Hard")
+    const val MIX_SIZE = 10
+    val DIFFICULTIES = listOf("" to "Any", "easy" to "Easy", "medium" to "Medium", "hard" to "Hard")
 }
